@@ -1,9 +1,10 @@
 """Basic tests for the kgng package."""
 
 import unittest
+from unittest.mock import patch
 
 from kube_nodegroup_viewer.kubernetes import get_pod_status
-from kube_nodegroup_viewer.nodegroups import get_nodegroup_for_node
+from kube_nodegroup_viewer.nodegroups import get_nodegroup_for_node, organize_pods_by_nodegroup
 
 
 class TestKubernetes(unittest.TestCase):
@@ -104,6 +105,34 @@ class TestNodegroups(unittest.TestCase):
         }
         nodegroup = get_nodegroup_for_node(node)
         self.assertEqual(nodegroup, "nodegroup-worker-node-123")
+
+    @patch("kube_nodegroup_viewer.nodegroups.get_pods")
+    @patch("kube_nodegroup_viewer.nodegroups.get_nodes")
+    def test_organize_pods_by_nodegroup_uses_node_lookup(self, mock_get_nodes, mock_get_pods):
+        """Test organize_pods_by_nodegroup groups pods correctly by node name."""
+        mock_get_nodes.return_value = [
+            {
+                "metadata": {
+                    "name": "node-a",
+                    "labels": {"eks.amazonaws.com/nodegroup": "group-a"}
+                }
+            },
+            {
+                "metadata": {
+                    "name": "node-b",
+                    "labels": {"eks.amazonaws.com/nodegroup": "group-b"}
+                }
+            }
+        ]
+        pod_a = {"spec": {"nodeName": "node-a"}, "metadata": {"name": "pod-a"}}
+        pod_b = {"spec": {"nodeName": "node-b"}, "metadata": {"name": "pod-b"}}
+        pod_unknown = {"spec": {"nodeName": "node-c"}, "metadata": {"name": "pod-c"}}
+        mock_get_pods.return_value = [pod_a, pod_b, pod_unknown]
+
+        result = organize_pods_by_nodegroup()
+
+        self.assertEqual(result["group-a"], [pod_a])
+        self.assertEqual(result["group-b"], [pod_b])
 
 
 if __name__ == "__main__":

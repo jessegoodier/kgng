@@ -112,16 +112,21 @@ def organize_pods_by_nodegroup(
     pods_by_nodegroup: Dict[str, List[Dict[str, Any]]] = {
         ng_name: [] for ng_name in filtered_nodegroups
     }
-    
+
+    # Build a direct lookup table once to avoid nested iteration over every
+    # nodegroup for every pod.
+    node_to_nodegroup = {
+        node_name: ng_name
+        for ng_name, ng_info in filtered_nodegroups.items()
+        for node_name in ng_info["node_names"]
+    }
+
     for pod in pods:
         node_name = get_node_for_pod(pod)
-        
-        # Find which nodegroup this pod belongs to
-        for ng_name, ng_info in filtered_nodegroups.items():
-            if node_name in ng_info["node_names"]:
-                pods_by_nodegroup[ng_name].append(pod)
-                break
-    
+        nodegroup = node_to_nodegroup.get(node_name)
+        if nodegroup:
+            pods_by_nodegroup[nodegroup].append(pod)
+
     return pods_by_nodegroup
 
 
